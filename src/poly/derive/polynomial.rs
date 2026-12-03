@@ -79,39 +79,6 @@ macro_rules! impl_poly {
 macro_rules! impl_signed_poly {
     ($poly:ident, $modulus:ident, $dim:ident) => {
         $crate::impl_poly!($poly, $modulus, $dim);
-
-        impl From<&$poly> for TerPolyCoeffEncoding {
-            fn from(poly: &$poly) -> Self {
-                #[cfg(debug_assertions)]
-                assert!(poly.is_ternary());
-
-                let mut pos = vec![];
-                let mut neg = vec![];
-                for (index, &coeff) in poly.coeffs.iter().enumerate() {
-                    if coeff == 1 {
-                        pos.push(index);
-                    }
-                    if coeff == -1 {
-                        neg.push(index);
-                    }
-                }
-
-                Self { pos, neg }
-            }
-        }
-
-        impl From<&TerPolyCoeffEncoding> for $poly {
-            fn from(poly: &TerPolyCoeffEncoding) -> Self {
-                let mut res = Self::default();
-                for p in poly.pos.iter() {
-                    res.coeffs[*p] = 1;
-                }
-                for n in poly.neg.iter() {
-                    res.coeffs[*n] = -1;
-                }
-                res
-            }
-        }
     };
 }
 
@@ -237,8 +204,6 @@ macro_rules! impl_ntt_poly {
 #[macro_export]
 macro_rules! impl_signed_poly_functions {
     ($poly:ident, $ntt_poly:ident, $modulus:ident, $dim:ident, $modulus_over_2:ident, $sample_threshold:ident) => {
-        use rand::SeedableRng;
-        use $crate::ALPHA_H;
 
         impl Polynomial for $poly {
             const DIM: usize = $dim;
@@ -278,19 +243,6 @@ macro_rules! impl_signed_poly_functions {
                 res
             }
 
-            /// A 32 bytes digest of the polynomial
-            fn digest(&self) -> [u8; 32] {
-                let mut inputs = Vec::new();
-                for e in self.coeffs {
-                    inputs.push((e & 0xFF) as u8);
-                    inputs.push(((e >> 8) & 0xFF) as u8);
-                }
-                let mut hasher = Sha256::new();
-                hasher.update(inputs);
-                let result = hasher.finalize();
-                result.into()
-            }
-
             /// If the polynomial's coefficients are ternary
             fn is_ternary(&self) -> bool {
                 for &e in self.coeffs.iter() {
@@ -299,44 +251,6 @@ macro_rules! impl_signed_poly_functions {
                     }
                 }
                 true
-            }
-
-            /// Sample a random ternary polynomial with a fixed weight
-            fn rand_balanced_ternary<R: Rng>(rng: &mut R, half_weight: usize) -> Self {
-                let mut ct = 0;
-                let mut coeffs = [0; $dim];
-                let mut rng_ct = 0;
-                let mut tmp = rng.next_u32();
-
-                while ct < half_weight {
-                    let index = (tmp & ($dim as u32 - 1)) as usize;
-                    tmp >>= $crate::LOG_N;
-                    rng_ct += 1;
-                    if rng_ct == 32 / $crate::LOG_N {
-                        tmp = rng.next_u32();
-                        rng_ct = 0;
-                    }
-                    if coeffs[index] == 0 {
-                        ct += 1;
-                        coeffs[index] = 1
-                    }
-                }
-                ct = 0;
-                while ct < half_weight {
-                    let index = (tmp & ($dim as u32 - 1)) as usize;
-                    tmp >>= $crate::LOG_N;
-                    rng_ct += 1;
-                    if rng_ct == 32 / $crate::LOG_N {
-                        tmp = rng.next_u32();
-                        rng_ct = 0;
-                    }
-
-                    if coeffs[index] == 0 {
-                        ct += 1;
-                        coeffs[index] = -1
-                    }
-                }
-                Self { coeffs }
             }
 
             /// Sample a random binary polynomial
@@ -388,16 +302,6 @@ macro_rules! impl_signed_poly_functions {
                 }
 
                 res
-            }
-
-            /// Hash a blob into a message polynomial
-            fn from_hash_message(msg: &[u8]) -> Self {
-                let mut hasher = Sha256::new();
-                hasher.update(msg);
-                let seed = hasher.finalize().into();
-                let mut rng = rand_chacha::ChaCha20Rng::from_seed(seed);
-
-                Self::rand_ternary(&mut rng, ALPHA_H)
             }
 
             /// Infinity norm of the polynomial
