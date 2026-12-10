@@ -4,12 +4,10 @@ use crate::impl_signed_poly;
 use crate::impl_signed_poly_functions;
 use crate::Polynomial;
 use crate::{
-    TerPolyCoeffEncoding, HVC_MODULUS, HVC_MODULUS_OVER_TWO, HVC_SAMPLE_THRESHOLD, HVC_WIDTH, N,
+    HVC_MODULUS, HVC_MODULUS_OVER_TWO, HVC_SAMPLE_THRESHOLD, HVC_WIDTH, N,
     TWO_ZETA_PLUS_ONE,
 };
 use rand::Rng;
-use sha2::Digest;
-use sha2::Sha256;
 use std::ops::Mul;
 
 mod hvc_ntt;
@@ -126,34 +124,6 @@ impl HVCPoly {
         self.coeffs.iter_mut().for_each(|x| {
             *x = lift(*x, HVC_MODULUS);
         });
-    }
-
-    // multiply a ternary with a binary poly
-    pub fn ter_mul_bin(ter: &TerPolyCoeffEncoding, bin: &Self) -> Self {
-        Self::from(ter) * *bin
-
-        // TODO: use the following AVX code
-        // #[cfg(debug_assertions)]
-        // assert!(bin.is_binary());
-
-        // let mut res = Self::default();
-        // let mut tmp = [0i8; N];
-        // let mut buf = [0u8; 2 * N];
-        // let bin: Vec<i8> = bin.coeffs.iter().map(|&x| x as i8).collect();
-        // let ter: Vec<u8> = ter.indices.iter().map(|&x| x as u8).collect();
-
-        // unsafe {
-        //     ternary_mul(
-        //         tmp.as_mut_ptr(),
-        //         buf.as_mut_ptr(),
-        //         bin.as_ptr(),
-        //         ter.as_ptr(),
-        //     );
-        // }
-        // for (e, f) in res.coeffs.iter_mut().zip(tmp.iter()) {
-        //     *e = *f as i32
-        // }
-        // res
     }
 }
 

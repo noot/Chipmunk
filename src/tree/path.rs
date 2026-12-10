@@ -1,9 +1,7 @@
 use ark_std::{end_timer, start_timer};
 use rayon::prelude::{IndexedParallelIterator, IntoParallelIterator, ParallelIterator};
 
-use crate::{
-    poly::HVCPoly, randomize_path::RandomizedPath, randomizer::Randomizers, HVCHash, HEIGHT,
-};
+use crate::{poly::HVCPoly, HVCHash, HEIGHT};
 use core::fmt;
 use std::fmt::Display;
 
@@ -80,31 +78,6 @@ impl Path {
         checks
     }
 
-    pub(crate) fn aggregate_with_randomizers(
-        paths: &[Self],
-        randomizers: &Randomizers,
-    ) -> RandomizedPath {
-        log::info!("hvc aggregation with randomizers");
-        // check that length are correct
-        let len = paths.len();
-        assert_eq!(len, randomizers.poly.len());
-        // check that we aggregate for a same index
-        for e in paths.iter().skip(1) {
-            assert_eq!(e.index, paths[0].index)
-        }
-
-        let randomized_paths: Vec<RandomizedPath> = paths.iter().map(|x| x.into()).collect();
-        RandomizedPath::aggregate_with_randomizers(&randomized_paths, randomizers)
-    }
-
-    /// Aggregate a set of paths
-    pub fn aggregation(paths: &[Self], roots: &[HVCPoly]) -> RandomizedPath {
-        log::info!("hvc aggregation");
-        // get and apply the randomizers
-        let randomizers = Randomizers::from_pks(roots);
-        Self::aggregate_with_randomizers(paths, &randomizers)
-    }
-
     pub fn random_for_testing<R: rand::Rng>(rng: &mut R, hasher: &HVCHash) -> (Self, HVCPoly) {
         let mut nodes = vec![(HVCPoly::rand_poly(rng), HVCPoly::rand_poly(rng))];
 
@@ -136,18 +109,6 @@ mod test {
         for _ in 0..100 {
             let (path, root) = Path::random_for_testing(&mut rng, &hasher);
             assert!(path.verify(&root, &hasher))
-        }
-    }
-
-    #[test]
-    fn test_path_conversion() {
-        let mut rng = ChaCha20Rng::from_seed([0u8; 32]);
-        let hasher = HVCHash::init(&mut rng);
-        for _ in 0..100 {
-            let (path, _root) = Path::random_for_testing(&mut rng, &hasher);
-            let randomize_path: RandomizedPath = (&path).into();
-            let path_rec = (&randomize_path).into();
-            assert_eq!(path, path_rec)
         }
     }
 }

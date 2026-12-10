@@ -6,7 +6,6 @@
 //!
 
 pub mod path;
-pub mod randomize_path;
 
 use ark_std::{end_timer, start_timer};
 use rayon::prelude::{IndexedParallelIterator, IntoParallelRefMutIterator, ParallelIterator};

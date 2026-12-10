@@ -1,62 +1,24 @@
-use ark_std::{end_timer, start_timer, Zero};
 use rand::Rng;
 
-use crate::{pointwise_dot, HVCNTTPoly, HVCPoly, HVC_MODULUS, HVC_WIDTH};
+use crate::{pointwise_dot, HVCNTTPoly, HVCPoly, HVC_WIDTH};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct HVCHash {
     pub(crate) param_h: [HVCNTTPoly; HVC_WIDTH << 1],
-    pub(crate) last_h_inv: HVCNTTPoly,
-}
-
-/// Extended greatest common divsor.
-/// useful to find inverse mod p
-fn xgcd(a: i32, b: i32, x: &mut i32, y: &mut i32) -> i32 {
-    if a.is_zero() {
-        *x = 0;
-        *y = 1;
-        return b;
-    }
-    let mut x1 = 0;
-    let mut y1 = 0;
-
-    let gcd = xgcd(b % a, a, &mut x1, &mut y1);
-    *x = y1 - (b / a) * x1;
-    *y = x1;
-
-    gcd
 }
 
 impl HVCHash {
+    /// The hash with uniformly random parameters drawn from `rng`.
     pub fn init<R: Rng>(rng: &mut R) -> Self {
-        let timer = start_timer!(|| "initialize hvc hash");
+        Self::from_polys(std::array::from_fn(|_| HVCPoly::rand_poly(rng)))
+    }
 
-        let mut res = Self::default();
-        for e in res.param_h.iter_mut() {
-            let tmp = HVCPoly::rand_poly(rng);
-            let mut poly = HVCNTTPoly::from(tmp);
-            while !poly.is_invertible() {
-                let tmp = HVCPoly::rand_poly(rng);
-                poly = HVCNTTPoly::from(tmp);
-            }
-            *e = poly;
+    /// The hash with the given parameters, which should be uniformly random,
+    /// e.g., derived from a public seed.
+    pub fn from_polys(param_h: [HVCPoly; HVC_WIDTH << 1]) -> Self {
+        Self {
+            param_h: param_h.map(HVCNTTPoly::from),
         }
-
-        // revert the last polynomial
-        for (e, f) in res
-            .last_h_inv
-            .coeffs
-            .iter_mut()
-            .zip(res.param_h.last().unwrap().coeffs.iter())
-        {
-            let mut tmp1 = 0;
-            let mut tmp2 = 0;
-            let xgcd = xgcd(*f as i32, HVC_MODULUS, &mut tmp1, &mut tmp2);
-            assert!(xgcd == 1 || xgcd == -1);
-            *e = (tmp1 * xgcd).rem_euclid(HVC_MODULUS) as u32;
-        }
-        end_timer!(timer);
-        res
     }
 
     /// Hash function.
@@ -92,32 +54,6 @@ impl HVCHash {
         });
         HVCPoly::from(&pointwise_dot(&self.param_h, &inputs_ntt))
     }
-
-    /// inputs
-    /// - the left inputs to the hash
-    /// - the right inputs to the hash, except the last one
-    /// - the final output
-    ///
-    /// output
-    /// - the missing right input
-    pub(crate) fn derive_missing_input(
-        &self,
-        left: &[HVCPoly],
-        right_skip_last_one: &[HVCPoly],
-        output: &HVCPoly,
-    ) -> HVCPoly {
-        let mut right_mul_h = HVCNTTPoly::from(output);
-        let inputs = left
-            .iter()
-            .chain(right_skip_last_one.iter().take(left.len() - 1));
-        let prod_ntt = inputs
-            .zip(self.param_h.iter().take(left.len() * 2 - 1))
-            .map(|(&x, &y)| HVCNTTPoly::from(x) * y);
-        for e in prod_ntt {
-            right_mul_h -= e;
-        }
-        (right_mul_h * self.last_h_inv).into()
-    }
 }
 
 #[cfg(test)]
@@ -125,16 +61,6 @@ mod test {
     use super::*;
     use rand::SeedableRng;
     use rand_chacha::ChaCha20Rng;
-
-    #[test]
-    fn test_xgcd() {
-        let a = 7;
-        let b = 5;
-        let mut x = 0;
-        let mut y = 0;
-        let gcd = xgcd(a, b, &mut x, &mut y);
-        assert_eq!(gcd, 1);
-    }
 
     #[test]
     fn test_hash() {
@@ -146,10 +72,8 @@ mod test {
             .map(|_| HVCPoly::rand_poly(&mut rng))
             .collect();
         let output = hasher.hash(&inputs);
-        let left = inputs[0..HVC_WIDTH].to_vec();
-        let right_skip_last_one = inputs[HVC_WIDTH..HVC_WIDTH * 2 - 1].to_vec();
-        let missing_one = hasher.derive_missing_input(&left, &right_skip_last_one, &output);
-        assert_eq!(&missing_one, inputs.last().unwrap())
+        let (left, right) = inputs.split_at(HVC_WIDTH);
+        assert_eq!(output, hasher.hash_separate_inputs(left, right));
     }
 
     #[test]

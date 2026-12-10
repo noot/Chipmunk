@@ -102,12 +102,6 @@ impl Mul for HVCNTTPoly {
     }
 }
 
-impl HVCNTTPoly {
-    pub(crate) fn is_invertible(&self) -> bool {
-        self.coeffs.iter().all(|&x| x != 0)
-    }
-}
-
 pub fn pointwise_dot(a: &[HVCNTTPoly], b: &[HVCNTTPoly]) -> HVCNTTPoly {
     assert_eq!(a.len(), b.len());
     fn coeffs(polys: &[HVCNTTPoly]) -> &[[u32; N]] {
